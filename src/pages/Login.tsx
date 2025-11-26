@@ -12,7 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 
 const Login = () => {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, signInWithFirebase, getAuthHeaders } = useAuth();
   const [tabValue, setTabValue] = useState<string>("login");
   const [agentSignInVisible, setAgentSignInVisible] = useState(true);
   const [agentSignInEmail, setAgentSignInEmail] = useState("");
@@ -47,6 +47,18 @@ const Login = () => {
       const users = raw ? (JSON.parse(raw) as any[]) : [];
       const found = users.find((u) => String(u.email).toLowerCase() === String(loginData.email).toLowerCase());
       if (!found) {
+        // try firebase sign-in if available
+        if (signInWithFirebase) {
+          signInWithFirebase(loginData.email, loginData.password).then((ok) => {
+            if (ok) {
+              toast.success("Firebase login successful");
+              navigate("/");
+            } else {
+              toast.error("No account found for this email. Please register.");
+            }
+          });
+          return;
+        }
         toast.error("No account found for this email. Please register.");
         return;
       }
@@ -103,7 +115,19 @@ const Login = () => {
     try {
       const raw = localStorage.getItem("mock_agents");
       const agents = raw ? (JSON.parse(raw) as any[]) : [];
-      const imgData = await fileToDataUrl(agentImageFile!);
+      let imageUrl: string | null = null;
+      // try server upload when authenticated
+      try {
+        const headers = (await getAuthHeaders?.()) || {};
+        const uploadResp = await import("@/lib/api").then((m) => m.uploadFileToServer(agentImageFile!, headers));
+        imageUrl = uploadResp?.url || null;
+      } catch (e) {
+        // fallback to data URL
+        // eslint-disable-next-line no-console
+        console.warn("upload fallback", e);
+      }
+
+      const imgData = imageUrl || (await fileToDataUrl(agentImageFile!));
       const newAgent = {
         id: generateId(),
         name: agentName.trim(),
@@ -156,7 +180,16 @@ const Login = () => {
     try {
       const raw = localStorage.getItem("mock_agents");
       const agents = raw ? (JSON.parse(raw) as any[]) : [];
-      const imgData = await fileToDataUrl(agentImageFile);
+      let imageUrl: string | null = null;
+      try {
+        const headers = (await getAuthHeaders?.()) || {};
+        const uploadResp = await import("@/lib/api").then((m) => m.uploadFileToServer(agentImageFile!, headers));
+        imageUrl = uploadResp?.url || null;
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn("upload fallback", e);
+      }
+      const imgData = imageUrl || (await fileToDataUrl(agentImageFile));
       const newAgent = {
         id: generateId(),
         name: agentName.trim(),
@@ -189,6 +222,18 @@ const Login = () => {
       const agents = raw ? (JSON.parse(raw) as any[]) : [];
       const found = agents.find((a) => String(a.email).toLowerCase() === String(agentSignInEmail).toLowerCase());
       if (!found) {
+        // try firebase sign-in for agents as a fallback
+        if (signInWithFirebase) {
+          signInWithFirebase(agentSignInEmail, agentSignInPassword).then((ok) => {
+            if (ok) {
+              toast.success("Firebase agent login successful");
+              navigate("/");
+            } else {
+              toast.error("Agent not found. Please register or contact support.");
+            }
+          });
+          return;
+        }
         toast.error("Agent not found. Please register or contact support.");
         return;
       }

@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMemo, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,7 @@ const Checkout = () => {
   const navigate = useNavigate();
   const propertyId = query.get("propertyId") || "";
   const title = query.get("title") || "Property Checkout";
+  const { getAuthHeaders } = useAuth();
 
   const [name, setName] = useState("");
   const [card, setCard] = useState("");
@@ -29,10 +31,34 @@ const Checkout = () => {
       return;
     }
     setLoading(true);
-    // simulate payment processing
+    // attempt server payment initiation if authenticated, otherwise fallback to local simulation
+    try {
+      const headers = (await getAuthHeaders?.()) || {};
+      const API = (import.meta as any).env?.VITE_API_BASE || "http://localhost:4000";
+      const resp = await fetch(`${API}/api/payments/initiate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...headers,
+        },
+        body: JSON.stringify({ amount: null, payerName: name, propertyId }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        // navigate to mock checkout page if provided
+        if (data?.checkoutUrl) {
+          setLoading(false);
+          window.location.href = data.checkoutUrl;
+          return;
+        }
+      }
+    } catch (e) {
+      // ignore and fallback to local simulation
+    }
+
+    // fallback local simulation
     setTimeout(() => {
       setLoading(false);
-      // record a demo payment in localStorage
       try {
         const raw = localStorage.getItem("payments");
         const payments = raw ? JSON.parse(raw) : [];
@@ -42,7 +68,6 @@ const Checkout = () => {
         // ignore
       }
       toast.success("Payment simulated — success!");
-      // navigate back to property details
       if (propertyId) navigate(`/property/${propertyId}`);
       else navigate("/properties");
     }, 1200);

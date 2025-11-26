@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { auth as firebaseAuth } from "@/lib/firebaseClient";
 import propImg1 from "@/assets/property-1.jpg";
 import propImg2 from "@/assets/property-2.jpg";
 import propImg3 from "@/assets/property-3.jpg";
@@ -19,6 +20,8 @@ type AuthContextType = {
   auth: AuthState;
   login: (opts?: { isAdmin?: boolean; user?: UserInfo }) => void;
   logout: () => void;
+  signInWithFirebase?: (email: string, password: string) => Promise<boolean>;
+  getAuthHeaders?: () => Promise<Record<string, string>>;
 };
 
 const defaultAuth: AuthState = { isAuthenticated: false, isAdmin: false, user: null };
@@ -205,9 +208,59 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     setAuth(defaultAuth);
+    try {
+      (async () => {
+        try {
+          const name = "firebase/auth";
+          const mod = await import(/* @vite-ignore */ name);
+          const { signOut } = mod as any;
+          if (firebaseAuth) await signOut(firebaseAuth as any);
+        } catch (e) {
+          // ignore
+        }
+      })();
+    } catch (e) {
+      // ignore
+    }
   };
 
-  return <AuthContext.Provider value={{ auth, login, logout }}>{children}</AuthContext.Provider>;
+  const signInWithFirebase = async (email: string, password: string) => {
+    if (!firebaseAuth) return false;
+    try {
+      const name = "firebase/auth";
+      const mod = await import(/* @vite-ignore */ name);
+      const { signInWithEmailAndPassword } = mod as any;
+      const cred = await signInWithEmailAndPassword(firebaseAuth as any, email, password);
+      const token = await cred.user.getIdToken();
+      // store token for API calls
+      try {
+        localStorage.setItem('id_token', token);
+      } catch (e) {
+        // ignore
+      }
+      setAuth({ isAuthenticated: true, isAdmin: false, user: { name: cred.user.displayName || '', email: cred.user.email || '' } });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+
+  const getAuthHeaders = async () => {
+    try {
+      // prefer firebase current user
+      if (firebaseAuth && (firebaseAuth as any).currentUser) {
+        const t = await (firebaseAuth as any).currentUser.getIdToken();
+        return { Authorization: `Bearer ${t}` };
+      }
+      const t = localStorage.getItem('id_token');
+      if (t) return { Authorization: `Bearer ${t}` };
+    } catch (e) {
+      // ignore
+    }
+    return {};
+  };
+
+  return <AuthContext.Provider value={{ auth, login, logout, signInWithFirebase, getAuthHeaders }}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => {

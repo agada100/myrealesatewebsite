@@ -1,3 +1,57 @@
+# A.U.G Homes — Local Development
+
+Quick start for local development and testing the server + frontend features (Firebase, realtime, notifications).
+
+Prerequisites
+- Node.js (18+ recommended)
+- npm
+- A Firebase project (for Admin + Auth + Storage) if you want full features
+
+Setup (one-liner)
+
+```bash
+# from project root
+npm run setup
+```
+
+Environment
+
+- Copy `server/.env.example` -> `server/.env` and fill values (Firebase service account, storage bucket, SendGrid/Twilio keys, ADMIN_EMAIL).
+- For the frontend create `.env` with at least:
+
+```
+VITE_API_BASE=http://localhost:4000
+# VITE_FIREBASE_CONFIG should be a JSON string with your firebase client config
+VITE_FIREBASE_CONFIG='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"..."}'
+```
+
+Run
+
+```bash
+# start server (in one terminal)
+npm --prefix server run dev
+
+# start frontend (in another terminal)
+npm run dev
+```
+
+Testing notifications & mock payments
+
+- There's a helper script at `server/scripts/verify_notifications.js` which simulates a payment and posts a complaint to trigger email notifications. Configure `server/.env` with `ADMIN_EMAIL` and `SENDGRID_API_KEY` then run:
+
+```bash
+node server/scripts/verify_notifications.js
+```
+
+If you prefer not to use Firebase, the project includes local mock flows for payments and demo data stored in `localStorage` on the frontend.
+
+If you run into Vite import-analysis errors for optional deps (like `socket.io-client`), install them in the frontend:
+
+```bash
+npm install socket.io-client
+```
+
+That's it — open `http://localhost:5173` (Vite) and `http://localhost:4000` for API.
 # Welcome to your Lovable project
 
 ## Project info
